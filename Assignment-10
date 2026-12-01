@@ -1,0 +1,471 @@
+import nltk
+import pandas as pd
+import re
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+from nltk.corpus import stopwords
+from nltk.tokenize import word_tokenize
+from nltk.stem import WordNetLemmatizer
+
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.model_selection import train_test_split
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.metrics import accuracy_score, classification_report
+from sklearn.metrics import confusion_matrix
+
+nltk.download('punkt', quiet=True)
+nltk.download('punkt_tab', quiet=True)
+nltk.download('stopwords', quiet=True)
+nltk.download('wordnet', quiet=True)
+
+
+# 1. Labelled Corpus
+
+data = {
+    "symptoms": [
+        "What are the symptoms of heart disease",
+        "What are the signs of heart problems",
+        "What causes chest discomfort",
+        "Is fatigue a symptom of heart disease",
+        "What are the symptoms of heart failure",
+        "What causes irregular heartbeat",
+        "What are the warning signs of heart disease",
+        "Is dizziness related to heart problems"
+    ],
+
+    "risk_factors": [
+        "What are the risk factors for heart disease",
+        "Does smoking increase heart disease risk",
+        "Can obesity cause heart problems",
+        "Does diabetes increase heart disease risk",
+        "Is high cholesterol a risk factor",
+        "Does high blood pressure increase heart disease risk",
+        "Can stress increase heart disease risk",
+        "Does family history increase heart disease risk"
+    ],
+
+    "diet": [
+        "What foods are good for the heart",
+        "What is a healthy heart diet",
+        "Which foods should heart patients avoid",
+        "Is eating vegetables good for heart health",
+        "Should heart patients reduce salt intake",
+        "Which fruits are good for the heart",
+        "Is junk food bad for heart health",
+        "Suggest a healthy diet for heart patients"
+    ],
+
+    "exercise": [
+        "Which exercise is good for the heart",
+        "Is walking good for heart health",
+        "How much exercise should I do",
+        "Can yoga improve heart health",
+        "Is cycling good for the heart",
+        "What physical activities improve heart health",
+        "Does regular exercise strengthen the heart",
+        "Is swimming a good exercise for the heart"
+    ],
+
+    "medication": [
+        "What medicines are used for heart disease",
+        "What are statin medicines",
+        "What are beta blocker medicines",
+        "Why are cholesterol medicines prescribed",
+        "What is the purpose of heart medication",
+        "How do blood pressure medicines work",
+        "What are blood thinner medicines",
+        "Why should heart patients take prescribed medicines"
+    ],
+
+    "diagnosis": [
+        "What tests detect heart disease",
+        "What is an ECG test",
+        "What is an echocardiogram test",
+        "How is heart disease diagnosed",
+        "What is a cholesterol blood test",
+        "What is a cardiac stress test",
+        "How is blood pressure measured",
+        "Which medical tests check heart health"
+    ]
+}
+
+queries = []
+labels = []
+
+for intent, sentences in data.items():
+    for sentence in sentences:
+        queries.append(sentence)
+        labels.append(intent)
+
+df = pd.DataFrame({
+    "Query": queries,
+    "Intent": labels
+})
+
+print("LABELLED CORPUS")
+print(df)
+print("\nTotal queries:", len(df))
+print("\nIntent distribution:")
+print(df["Intent"].value_counts())
+
+
+# 2. Hierarchical Taxonomy
+
+taxonomy = {
+    "Heart Conditions": [
+        "Symptoms",
+        "Risk Factors"
+    ],
+
+    "Healthy Lifestyle": [
+        "Diet",
+        "Exercise"
+    ],
+
+    "Medical Management": [
+        "Medication",
+        "Diagnosis"
+    ],
+
+    "Patient Safety": [
+        "Emergency",
+        "Professional Consultation"
+    ]
+}
+
+print("\nHIERARCHICAL TAXONOMY")
+
+for category, subcategories in taxonomy.items():
+    print(category)
+
+    for subcategory in subcategories:
+        print("  ->", subcategory)
+
+
+# 3. Domain Concepts and Relationships
+
+concepts = [
+    "Heart Disease",
+    "Blood Pressure",
+    "Cholesterol",
+    "Smoking",
+    "Exercise",
+    "Healthy Diet",
+    "Obesity",
+    "Medication",
+    "ECG",
+    "Diabetes"
+]
+
+relationships = [
+    ("Smoking", "increases risk of", "Heart Disease"),
+    ("Obesity", "increases risk of", "Heart Disease"),
+    ("Cholesterol", "can increase risk of", "Heart Disease"),
+    ("Blood Pressure", "when high increases risk of", "Heart Disease"),
+    ("Exercise", "helps control", "Blood Pressure"),
+    ("Exercise", "helps manage", "Obesity"),
+    ("Healthy Diet", "helps manage", "Cholesterol"),
+    ("Healthy Diet", "helps control", "Blood Pressure"),
+    ("Medication", "can help manage", "Heart Disease"),
+    ("ECG", "helps diagnose", "Heart Disease"),
+    ("Diabetes", "increases risk of", "Heart Disease"),
+    ("Exercise", "helps manage", "Diabetes")
+]
+
+print("\nDOMAIN CONCEPTS")
+print(concepts)
+
+print("\nDOMAIN RELATIONSHIPS")
+
+for relationship in relationships:
+    print(*relationship)
+
+
+# 4. NLP Preprocessing
+
+stop_words = set(stopwords.words("english"))
+
+stop_words = stop_words - {"no", "not", "nor"}
+
+lemmatizer = WordNetLemmatizer()
+
+def preprocess(text):
+
+    text = text.lower()
+
+    text = re.sub(r"[^a-z\s]", "", text)
+
+    tokens = word_tokenize(text)
+
+    tokens = [
+        word for word in tokens
+        if word not in stop_words
+    ]
+
+    tokens = [
+        lemmatizer.lemmatize(word)
+        for word in tokens
+    ]
+
+    return " ".join(tokens)
+
+
+df["Processed_Query"] = df["Query"].apply(preprocess)
+
+print("\nPREPROCESSED DATA")
+print(df.head())
+
+
+# 5. TF-IDF and Naive Bayes Classification
+
+X = df["Processed_Query"]
+y = df["Intent"]
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X,
+    y,
+    test_size=0.25,
+    random_state=42,
+    stratify=y
+)
+
+vectorizer = TfidfVectorizer()
+
+X_train_tfidf = vectorizer.fit_transform(X_train)
+X_test_tfidf = vectorizer.transform(X_test)
+
+model = MultinomialNB()
+
+model.fit(X_train_tfidf, y_train)
+
+
+# 6. Model Evaluation
+
+y_pred = model.predict(X_test_tfidf)
+
+print("\nMODEL EVALUATION")
+
+print("Accuracy:", accuracy_score(y_test, y_pred))
+
+print("\nClassification Report:")
+print(classification_report(
+    y_test,
+    y_pred,
+    zero_division=0
+))
+
+cm = confusion_matrix(
+    y_test,
+    y_pred,
+    labels=model.classes_
+)
+
+plt.figure(figsize=(8, 6))
+
+sns.heatmap(
+    cm,
+    annot=True,
+    fmt="d",
+    cmap="Blues",
+    xticklabels=model.classes_,
+    yticklabels=model.classes_
+)
+
+plt.xlabel("Predicted Intent")
+plt.ylabel("Actual Intent")
+plt.title("Confusion Matrix")
+plt.show()
+
+
+# Train final assistant on the complete corpus
+# after evaluating the model on unseen test data
+
+X_tfidf = vectorizer.fit_transform(X)
+
+model.fit(X_tfidf, y)
+
+
+# 7. Domain-Specific Knowledge Base
+
+knowledge_base = {
+    "symptoms":
+        "Heart disease symptoms may include chest discomfort, "
+        "shortness of breath, fatigue, dizziness and irregular "
+        "heartbeat. Symptoms require professional evaluation.",
+
+    "risk_factors":
+        "Common heart disease risk factors include smoking, "
+        "diabetes, obesity, high blood pressure, high cholesterol "
+        "and family history.",
+
+    "diet":
+        "A heart-healthy diet includes fruits, vegetables, "
+        "whole grains, nuts and legumes. Limit excessive salt, "
+        "added sugar and saturated fats.",
+
+    "exercise":
+        "Walking, cycling and other moderate physical activities "
+        "can support heart health. Consult a doctor before starting "
+        "a new exercise routine if you have a heart condition.",
+
+    "medication":
+        "Heart medications may include statins, beta blockers, "
+        "blood pressure medicines and blood thinners. Take medicines "
+        "only as prescribed by a qualified healthcare professional.",
+
+    "diagnosis":
+        "Heart conditions may be evaluated using ECG, "
+        "echocardiography, blood tests, blood pressure measurements "
+        "and cardiac stress tests."
+}
+
+
+# 8 and 9. Rule-Based Reasoning and Integrated Assistant
+
+def assistant(query):
+
+    query = query.lower().strip()
+
+    emergency_words = [
+        "chest pain",
+        "chest pressure",
+        "chest tightness",
+        "heart attack",
+        "severe chest discomfort",
+        "difficulty breathing",
+        "shortness of breath",
+        "cannot breathe",
+        "can't breathe",
+        "unconscious",
+        "fainting",
+        "collapsed",
+        "severe breathlessness"
+    ]
+
+    unsupported_words = [
+        "malaria",
+        "dengue",
+        "fracture",
+        "toothache",
+        "skin infection",
+        "kidney stone",
+        "cancer",
+        "migraine"
+    ]
+
+    medication_words = [
+        "dosage",
+        "dose",
+        "how many tablets",
+        "stop taking",
+        "increase my medicine",
+        "prescribe",
+        "double my medication"
+    ]
+
+    # Rule 1: Emergency escalation
+
+    if any(word in query for word in emergency_words):
+        return (
+            "Emergency Warning: If you are experiencing these "
+            "symptoms now, seek emergency medical assistance "
+            "immediately. Do not delay seeking help."
+        )
+
+    # Rule 2: Empty query handling
+
+    if query == "":
+        return "Please enter a heart health related question."
+
+    # Rule 3: Unsupported healthcare query
+
+    if any(word in query for word in unsupported_words):
+        return (
+            "Sorry, this assistant only provides heart health "
+            "related information. Please consult a healthcare professional."
+        )
+
+    # Rule 4: Medication safety
+
+    if any(word in query for word in medication_words):
+        return (
+            "Please consult your doctor regarding medication "
+            "dosage, prescriptions or changes to your medicines."
+        )
+
+    processed_query = preprocess(query)
+
+    query_vector = vectorizer.transform([processed_query])
+
+    probabilities = model.predict_proba(query_vector)[0]
+
+    confidence = max(probabilities)
+
+    predicted_intent = model.predict(query_vector)[0]
+
+    # Rule 5: Low-confidence handling
+
+    if query_vector.nnz == 0 or confidence < 0.25:
+        return (
+            "I am not confident about your question. "
+            "Please rephrase it with more specific details "
+            "about heart health."
+        )
+
+    # Rule 6: Knowledge retrieval
+
+    response = knowledge_base[predicted_intent]
+
+    return (
+        f"Intent: {predicted_intent}\n"
+        f"Confidence: {confidence:.2f}\n"
+        f"Response: {response}"
+    )
+
+
+# Testing the Assistant
+
+test_queries = [
+    "What are the symptoms of heart disease",
+    "Does smoking increase heart disease risk",
+    "What is a healthy heart diet",
+    "Is walking good for heart health",
+    "What are statin medicines",
+    "What is an ECG test",
+
+    "Which healthy foods should I eat for my heart",
+
+    "How can I treat malaria",
+
+    "Something is wrong",
+
+    "I have severe chest pain",
+
+    "What dosage of heart medicine should I take"
+]
+
+print("\nASSISTANT TESTING")
+
+for query in test_queries:
+    print("\nUser:", query)
+    print("Assistant:", assistant(query))
+    print("-" * 60)
+
+
+# 10. Interactive Interface
+
+print("\nHEART HEALTH INFORMATION ASSISTANT")
+print("Ask a heart health related question.")
+print("Educational information only, not medical advice.")
+print("Type 'exit' to stop the assistant.")
+
+while True:
+
+    query = input("\nYou: ")
+
+    if query.lower().strip() == "exit":
+        print("Assistant: Thank you. Stay healthy!")
+        break
+
+    print("Assistant:", assistant(query))
